@@ -1,7 +1,7 @@
 # zlmediakit-web
 ZLMediaKit 的 Web 播放端，内部调用 [stream-decoder](https://github.com/amamibamihong/stream-decoder) 做纯软件解码兜底。
 策略：浏览器原生硬解优先（`<video>`/MSE 直通），不支持时切换到 stream-decoder 的 WASM 纯软解回路（不转码、不依赖编码器）。
-部署到 ZLMediaKit：本仓内容替换 ZLM 的 `www/webassist/` 目录即可（访问 `/webassist/`）。
+部署到 ZLMediaKit：本仓内容替换 ZLM 的 `www/webassist/` 目录即可（访问 `/webassist/`）。页面保留 ZLM 原版欢迎页结构（标题/背景/居中布局/videos 尺寸），并接入原版 `ZLMRTCClient.js` 的 WebRTC 播放（Endpoint），软解走 stream-decoder。
 
 ## 支持的流媒体类型
 | 类型 | 入口 | 状态 | 说明 |

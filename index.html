@@ -1,55 +1,109 @@
-<!doctype html><meta charset=utf8><title>zlmediakit-web</title>
-<style>body{font-family:system-ui;margin:20px;background:#111;color:#eee}canvas,video{width:min(960px,100%);background:#000}code{background:#222;padding:2px 6px}#log{white-space:pre-wrap;background:#1a1a1a;padding:12px;max-height:350px;overflow:auto}</style>
-<h2>ZLMediaKit Web 播放端（硬解优先 · stream-decoder 纯软解兜底）</h2>
-<p>支持：MP4 点播 · HLS fMP4 · HTTP-FLV/WS-FLV · HTTP-TS/WS-TS · HTTP-fMP4/WS-fMP4 · WebRTC(WHEP) · RTSP 转 TS/RTP 入口。流媒体类型说明见 README。检测: <code id=det>...</code></p>
-<p>
-<a href="?mode=sw&url=/media/test.mp4" style="color:#8cf">H.265 MP4 纯软解</a> ·
-<a href="?mode=sw&url=/media/test264.mp4" style="color:#8cf">H.264 MP4 纯软解</a> ·
-<a href="?mode=sw&url=/media/test_hls.m3u8" style="color:#8cf">H.265 HLS 纯软解</a> ·
-<a href="?mode=sw&url=/media/test264_hls.m3u8" style="color:#8cf">H.264 HLS 纯软解</a> ·
-<a href="?mode=auto&url=/media/test_hls.m3u8" style="color:#8cf">HLS 自动(硬解优先)</a> ·
-<a href="?mode=sw&url=/media/test265.flv" style="color:#8cf">H.265 FLV 纯软解</a> ·
-<a href="?mode=sw&url=/media/test264.flv" style="color:#8cf">H.264 FLV 纯软解</a> ·
-<a href="?mode=sw&url=/media/test265.ts" style="color:#8cf">H.265 TS 纯软解</a> ·
-<a href="?mode=sw&url=/media/test264.ts" style="color:#8cf">H.264 TS 纯软解</a> ·
-<a href="?mode=sw&url=/media/test265_fmp4.mp4" style="color:#8cf">H.265 fMP4 纯软解</a> ·
-<a href="?mode=sw&url=/media/test264_fmp4.mp4" style="color:#8cf">H.264 fMP4 纯软解</a>
-</p>
-<input id=url size=80 value="/media/test.mp4"> <button id=go>加载</button>
-<select id=mode><option value=auto>自动(硬解优先)</option><option value=hw>强制硬解</option><option value=sw>强制纯软解</option></select>
-<br><br><video id=v controls playsinline muted style="display:none"></video>
-<canvas id=c width="1280" height="720" style="display:none"></canvas>
-<div id=log></div>
-<script type=module>
+<html>
+<head>
+<meta charset="utf-8">
+<title>欢迎使用ZLMediaKit</title>
+<script src="/ZLMRTCClient.js"></script>
+<style>
+  video { width: 60vw; max-height: 60vh; background-color: grey; }
+</style>
+</head>
+<body bgcolor="white">
+<center><h1>欢迎使用ZLMediaKit,请阅读<a href="https://github.com/ZLMediaKit/ZLMediaKit/wiki" title="wiki">wiki</a> 获取更多帮助!</h1></center>
+<hr>
+<center>ZLMediaKit</center>
+
+<div style="text-align: center;">
+  <div>
+    <video id="video" controls autoplay muted playsinline></video>
+    <canvas id="swcanvas" width="1280" height="720" style="display:none; width:60vw; background-color: grey;"></canvas>
+  </div>
+  <div>
+    流媒体地址(streamUrl):
+    <input id="streamUrl" value="http://192.168.36.111:18082/live/test" size="60">
+    <select id="mode">
+      <option value="auto">自动(硬解优先)</option>
+      <option value="hw">强制硬解</option>
+      <option value="sw" selected>纯软解(stream-decoder)</option>
+    </select>
+    <button id="playBtn">播放(play)</button>
+  </div>
+  <div>
+    支持: MP4点播 / HLS-fMP4 / HTTP-FLV / WS-FLV / HTTP-TS / WS-TS / HTTP-fMP4 / WS-fMP4 / WebRTC(WHEP) / RTSP转TS
+    <br>
+    <a href="?mode=sw&url=media/test265.flv">H.265 FLV纯软解</a> |
+    <a href="?mode=sw&url=media/test264.flv">H.264 FLV纯软解</a> |
+    <a href="?mode=sw&url=media/test265.ts">H.265 TS纯软解</a> |
+    <a href="?mode=sw&url=media/test264.ts">H.264 TS纯软解</a> |
+    <a href="?mode=sw&url=media/test_hls.m3u8">H.265 HLS纯软解</a> |
+    <a href="?mode=sw&url=media/test264_hls.m3u8">H.264 HLS纯软解</a> |
+    <a href="?mode=sw&url=media/test.mp4">H.265 MP4纯软解</a> |
+    <a href="?mode=sw&url=media/test264.mp4">H.264 MP4纯软解</a> |
+    <a href="?mode=sw&url=media/test265_fmp4.mp4">H.265 fMP4纯软解</a>
+  </div>
+  <div id="log" style="text-align:left; white-space:pre-wrap; background:#eee; max-height:200px; overflow:auto;"></div>
+</div>
+
+<script type="module">
 import { playSoftware, demuxWsStream, decodeSamplesToCanvas } from './lib/stream-decoder/src/player.js';
-const v=document.getElementById('v'), cv=document.getElementById('c');
-const logEl=document.getElementById('log'), det=document.getElementById('det');
-const log=(...a)=>{const s=a.join(' '); console.log(s); logEl.textContent+=s+'\n';};
-const params=new URLSearchParams(location.search);
-const mode=params.get('mode')||'auto'; document.getElementById('mode').value=mode;
-const url0=params.get('url')||document.getElementById('url').value; document.getElementById('url').value=url0;
-document.getElementById('go').onclick=()=>location.href=`/?mode=${document.getElementById('mode').value}&url=${encodeURIComponent(document.getElementById('url').value.trim())}`;
-async function hwOK(codec,w=1280,h=720){try{return (await navigator.mediaCapabilities.decodingInfo({type:'media-source',video:{contentType:`video/mp4; codecs="${codec}"`,width:w,height:h,bitrate:4000000,framerate:30}})).supported;}catch(e){return false;}}
-const isHls=url0.includes('.m3u8');
-const kindProbe=url0.includes('264')?'avc1.64001f':'hvc1.1.6.L120.B0';
-const hw=await hwOK(kindProbe);
-const useSW=mode==='sw'||(mode==='auto'&&!hw);
-det.textContent=`mode=${mode} hw=${hw} useSW=${useSW}`;
-log(`[detect] mode=${mode} hw=${hw} useSW=${useSW} url=${url0}`);
-async function playHW(url){
-  log('[hw] 原生 <video>'); v.style.display='block'; cv.style.display='none';
-  if(isHls){ const Hls=(await import('./vendor/hls.mjs')).default; const hls=new Hls({preferManagedMediaSource:false}); hls.attachMedia(v); hls.loadSource(url); hls.on(Hls.Events.ERROR,(e,d)=>log('[hls]',String(d.details))); }
-  else v.src=url;
-  v.play().catch(e=>log('[hw play]',e.message));
+const video = document.getElementById('video');
+const canvas = document.getElementById('swcanvas');
+const logEl = document.getElementById('log');
+const log = (...a) => { const s = a.join(' '); console.log(s); logEl.textContent += s + '\n'; };
+const params = new URLSearchParams(location.search);
+const urlInput = document.getElementById('streamUrl');
+const modeSel = document.getElementById('mode');
+if (params.get('url')) urlInput.value = params.get('url');
+if (params.get('mode')) modeSel.value = params.get('mode');
+
+async function hwOK(codec) {
+  try { return (await navigator.mediaCapabilities.decodingInfo({ type: 'media-source', video: { contentType: `video/mp4; codecs="${codec}"`, width: 1280, height: 720, bitrate: 4000000, framerate: 30 } })).supported; } catch (e) { return false; }
 }
-try{
-  if(useSW && (url0.startsWith('ws://')||url0.startsWith('wss://'))){
-    cv.style.display='block'; v.style.display='none';
-    const r=await demuxWsStream(url0,{log,maxChunks:200});
-    log(`[ws] demuxed codec=${r.codec} samples=${r.samples.length}`);
-    await decodeSamplesToCanvas({samples:r.samples,codec:r.codec,canvas:cv,log,vendorBase:'./vendor/'});
-  }
-  else if(useSW){ cv.style.display='block'; v.style.display='none'; await playSoftware({url:url0,canvas:cv,codec:url0.includes('264')?'avc1':'hvc1',log,vendorBase:'./vendor/'}); }
-  else await playHW(url0);
-}catch(e){ log('[fatal]',e.stack||e.message); }
+
+async function playWebrtc(url) {
+  // 原版 ZLM WebRTC 播放: ZLMRTCClient.Endpoint 协商 (与 /webrtc/ 页一致)
+  // streamUrl 形如 http://host/index/api/webrtc?app=live&stream=x&type=play
+  log('[webrtc] ZLMRTCClient.Endpoint play: ' + url);
+  const client = new ZLMRTCClient.Endpoint({
+    element: video, debug: true, zlmsdpUrl: url,
+    simulcast: false, useCamera: false, audioEnable: true, videoEnable: true, recvOnly: true,
+  });
+  client.on(ZLMRTCClient.Events.WEBRTC_ON_REMOTE_STREAMS, () => log('[webrtc] remote stream OK'));
+  client.on(ZLMRTCClient.Events.WEBRTC_ON_CONNECTION_STATE_CHANGE, (s) => log('[webrtc] state ' + s));
+  return client;
+}
+
+document.getElementById('playBtn').onclick = async () => {
+  const url = urlInput.value.trim(), mode = modeSel.value;
+  video.pause(); canvas.style.display = 'none'; video.style.display = '';
+  try {
+    if (url.includes('/index/api/webrtc') || url.includes('type=play')) { await playWebrtc(url); return; }
+    if (url.startsWith('ws://') || url.startsWith('wss://')) {
+      canvas.style.display = ''; video.style.display = 'none';
+      const r = await demuxWsStream(url, { log, maxChunks: 200 });
+      await decodeSamplesToCanvas({ samples: r.samples, codec: r.codec, canvas, log, vendorBase: './vendor/' });
+      return;
+    }
+    const isHls = url.includes('.m3u8');
+    const codecProbe = url.includes('264') ? 'avc1.64001f' : 'hvc1.1.6.L120.B0';
+    const hw = await hwOK(codecProbe);
+    const useSW = mode === 'sw' || (mode === 'auto' && !hw);
+    log(`[detect] hw=${hw} mode=${mode} useSW=${useSW} url=${url}`);
+    if (useSW) {
+      canvas.style.display = ''; video.style.display = 'none';
+      await playSoftware({ url, canvas, codec: url.includes('264') ? 'avc1' : 'hvc1', log, vendorBase: './vendor/' });
+    } else {
+      video.style.display = ''; canvas.style.display = 'none';
+      if (isHls) {
+        const Hls = (await import('./vendor/hls.mjs')).default;
+        const hls = new Hls({ preferManagedMediaSource: false });
+        hls.attachMedia(video); hls.loadSource(url);
+        hls.on(Hls.Events.ERROR, (e, d) => log('[hls]', String(d.details)));
+      } else { video.src = url; }
+      await video.play().catch((e) => log('[play]', e.message));
+    }
+  } catch (e) { log('[fatal]', e.stack || e.message); }
+};
+if (params.get('url') && params.get('mode') === 'sw') document.getElementById('playBtn').click();
 </script>
+</body>
+</html>
