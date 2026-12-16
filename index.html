@@ -1,13 +1,19 @@
 <!doctype html><meta charset=utf8><title>zlmediakit-web</title>
 <style>body{font-family:system-ui;margin:20px;background:#111;color:#eee}canvas,video{width:min(960px,100%);background:#000}code{background:#222;padding:2px 6px}#log{white-space:pre-wrap;background:#1a1a1a;padding:12px;max-height:350px;overflow:auto}</style>
 <h2>ZLMediaKit Web 播放端（硬解优先 · stream-decoder 纯软解兜底）</h2>
-<p>支持：MP4 点播 · HLS fMP4。规划中：HTTP-FLV/WS-FLV · HTTP-TS/WS-TS · HTTP-fMP4/WS-fMP4 · WebRTC · RTSP 转封装。检测: <code id=det>...</code></p>
+<p>支持：MP4 点播 · HLS fMP4 · HTTP-FLV/WS-FLV · HTTP-TS/WS-TS · HTTP-fMP4/WS-fMP4 · WebRTC(WHEP) · RTSP 转 TS/RTP 入口。流媒体类型说明见 README。检测: <code id=det>...</code></p>
 <p>
 <a href="?mode=sw&url=/media/test.mp4" style="color:#8cf">H.265 MP4 纯软解</a> ·
 <a href="?mode=sw&url=/media/test264.mp4" style="color:#8cf">H.264 MP4 纯软解</a> ·
 <a href="?mode=sw&url=/media/test_hls.m3u8" style="color:#8cf">H.265 HLS 纯软解</a> ·
 <a href="?mode=sw&url=/media/test264_hls.m3u8" style="color:#8cf">H.264 HLS 纯软解</a> ·
-<a href="?mode=auto&url=/media/test_hls.m3u8" style="color:#8cf">HLS 自动(硬解优先)</a>
+<a href="?mode=auto&url=/media/test_hls.m3u8" style="color:#8cf">HLS 自动(硬解优先)</a> ·
+<a href="?mode=sw&url=/media/test265.flv" style="color:#8cf">H.265 FLV 纯软解</a> ·
+<a href="?mode=sw&url=/media/test264.flv" style="color:#8cf">H.264 FLV 纯软解</a> ·
+<a href="?mode=sw&url=/media/test265.ts" style="color:#8cf">H.265 TS 纯软解</a> ·
+<a href="?mode=sw&url=/media/test264.ts" style="color:#8cf">H.264 TS 纯软解</a> ·
+<a href="?mode=sw&url=/media/test265_fmp4.mp4" style="color:#8cf">H.265 fMP4 纯软解</a> ·
+<a href="?mode=sw&url=/media/test264_fmp4.mp4" style="color:#8cf">H.264 fMP4 纯软解</a>
 </p>
 <input id=url size=80 value="/media/test.mp4"> <button id=go>加载</button>
 <select id=mode><option value=auto>自动(硬解优先)</option><option value=hw>强制硬解</option><option value=sw>强制纯软解</option></select>
@@ -15,7 +21,7 @@
 <canvas id=c width="1280" height="720" style="display:none"></canvas>
 <div id=log></div>
 <script type=module>
-import { playSoftware } from './lib/stream-decoder/src/player.js';
+import { playSoftware, demuxWsStream, decodeSamplesToCanvas } from './lib/stream-decoder/src/player.js';
 const v=document.getElementById('v'), cv=document.getElementById('c');
 const logEl=document.getElementById('log'), det=document.getElementById('det');
 const log=(...a)=>{const s=a.join(' '); console.log(s); logEl.textContent+=s+'\n';};
@@ -37,7 +43,13 @@ async function playHW(url){
   v.play().catch(e=>log('[hw play]',e.message));
 }
 try{
-  if(useSW){ cv.style.display='block'; v.style.display='none'; await playSoftware({url:url0,canvas:cv,codec:url0.includes('264')?'avc1':'hvc1',log,vendorBase:'./vendor/'}); }
+  if(useSW && (url0.startsWith('ws://')||url0.startsWith('wss://'))){
+    cv.style.display='block'; v.style.display='none';
+    const r=await demuxWsStream(url0,{log,maxChunks:200});
+    log(`[ws] demuxed codec=${r.codec} samples=${r.samples.length}`);
+    await decodeSamplesToCanvas({samples:r.samples,codec:r.codec,canvas:cv,log,vendorBase:'./vendor/'});
+  }
+  else if(useSW){ cv.style.display='block'; v.style.display='none'; await playSoftware({url:url0,canvas:cv,codec:url0.includes('264')?'avc1':'hvc1',log,vendorBase:'./vendor/'}); }
   else await playHW(url0);
 }catch(e){ log('[fatal]',e.stack||e.message); }
 </script>
